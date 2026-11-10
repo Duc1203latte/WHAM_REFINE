@@ -51,14 +51,21 @@ def foot_height(track, low_uv, K, pelvis, up):
     return np.einsum('ni,i->n', rays * depth[:, None], up)
 
 
-def detect_flight(com_h, foot_h, fps, rms_max=0.02, min_frames=12, clearance=0.15, ice_window=30, ext_tol=0.04):
+# [CŨ 2026-11-05] ngưỡng tính bằng số frame (chọn theo 60 fps):
+# def detect_flight(com_h, foot_h, fps, rms_max=0.02, min_frames=12, clearance=0.15, ice_window=30, ext_tol=0.04):
+# [MỚI 2026-11-05] ngưỡng tính bằng giây, đổi sang frame theo fps (ở 60 fps ra đúng 12 và 30 frame như cũ)
+def detect_flight(com_h, foot_h, fps, rms_max=0.02, min_dur=0.2, clearance=0.15, ice_dur=0.5, ext_tol=0.04):
     """Pha bay (mask bool) từ độ cao khối tâm và độ cao chân.
 
-    Bước 1: tìm đoạn dài nhất mà com_h + g t²/2 tuyến tính (tức khối tâm rơi tự do), sai số RMS < rms_max.
+    Bước 1: tìm đoạn dài nhất (ít nhất min_dur giây) mà com_h + g t²/2 tuyến tính (tức khối tâm rơi tự do),
+    sai số RMS < rms_max.
     Bước 2: nới hai đầu chừng nào CẢ HAI còn đúng:
-        - chân còn cao hơn mức băng (trung vị ice_window frame ngoài đoạn) + clearance;
+        - chân còn cao hơn mức băng (trung vị ice_dur giây ngoài đoạn) + clearance;
         - khối tâm còn bám parabol của đoạn lõi (lệch < ext_tol), tức chưa có lực từ băng.
     """
+    # [MỚI 2026-11-05]
+    min_frames = max(3, int(round(min_dur * fps)))         # 0.2 s: 12 frame ở 60 fps, 5 frame ở 25 fps
+    ice_window = max(1, int(round(ice_dur * fps)))         # 0.5 s: 30 frame ở 60 fps, 12 frame ở 25 fps
     n = len(com_h)
     t = np.arange(n) / fps
     best = None

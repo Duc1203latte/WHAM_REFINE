@@ -8,6 +8,7 @@ camera toàn cục tính từ WHAM gốc, dùng chung cho cả hai khung để s
 Frame được đánh dấu (bước 1: chọn "quay ngược"; bước 2: frame bị sửa) có mesh màu cam và viền đỏ ở khung phải.
 
 Video nền chỉ để hiển thị (mặc định nên dùng video silhouette đã đưa vào WHAM).
+[MỚI 2026-11-05] --track-range: chỉ ghi đoạn có track (video dài nhiều track thì đỡ render frame trống).
 """
 import argparse
 import os
@@ -52,6 +53,9 @@ def main():
     ap.add_argument('--view', choices=['camera', 'global'], default='camera',
                     help='camera: mesh phủ lên video; global: góc nhìn toàn cục có mặt đất')
     ap.add_argument('--track', type=int, default=0)
+    # [MỚI 2026-11-05]
+    ap.add_argument('--track-range', action='store_true',
+                    help='chỉ ghi đoạn video từ frame đầu tới frame cuối của track (mặc định: cả video)')
     ap.add_argument('--wham-root', default='/home/Latte/projects/WHAM', help='repo WHAM (lấy renderer)')
     ap.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
     args = ap.parse_args()
@@ -101,7 +105,18 @@ def main():
     row = {int(f): i for i, f in enumerate(tracks[0].frame_ids)}
     writer = imageio.get_writer(args.out, fps=fps, mode='I', format='FFMPEG', macro_block_size=1)
     fid = 0
+    # [MỚI 2026-11-05] --track-range: bỏ qua frame trước track (grab, không giải mã ra ảnh), dừng sau frame cuối
+    f_lo, f_hi = 0, None
+    if args.track_range:
+        f_lo, f_hi = int(tracks[0].frame_ids.min()), int(tracks[0].frame_ids.max())
     while True:
+        if fid < f_lo:                                 # [MỚI 2026-11-05]
+            if not cap.grab():
+                break
+            fid += 1
+            continue
+        if f_hi is not None and fid > f_hi:            # [MỚI 2026-11-05]
+            break
         ok, frame = cap.read()
         if not ok:
             break

@@ -34,8 +34,8 @@ WHAM-REFINE/
 ├── angles/    bước 2: rotation_physics.py (đo), fix_rotation.py (sửa)
 ├── report/    bước 3 (chưa có code)
 ├── fix/       bước 4 (chưa có code)
-├── data/      dữ liệu đầu vào (không gồm video RGB)
-├── models/    model SMPL          ┐ không đưa lên git
+├── data/      dữ liệu đầu vào     ┐
+├── models/    model SMPL          ├ không đưa lên git
 └── output/    kết quả chạy        ┘
 ```
 
@@ -119,7 +119,7 @@ Mỗi clip đặt trong `data/<clip>/`. Ví dụ `data/toeloop9_cam4/`:
 | `slam_results.pth`, `tracking_results.pth` | Kết quả trung gian của WHAM (tuỳ chọn) |
 | `rgb.mp4` | Video RGB thật, cùng frame. **Chỉ dùng để kiểm chứng bằng mắt;** thuật toán không đọc |
 
-Repo có sẵn dữ liệu clip `data/toeloop9_cam4/`, trừ `rgb.mp4` (hình người thật). `models/` (model SMPL có giấy phép riêng) và `output/` không đưa lên git.
+`data/`, `models/`, `output/` không đưa lên git: video RGB là hình người thật, file pkl của WHAM nặng, và model SMPL có giấy phép riêng.
 
 ## Chạy
 
