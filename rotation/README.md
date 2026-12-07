@@ -1,10 +1,39 @@
-# Bước 2: sửa chuyển động xoay của WHAM bằng vật lý (inverse dynamics mức toàn thân)
+# Sửa hướng xoay quanh trục dọc (`rotation/`)
+
+| File | Nội dung |
+|---|---|
+| `physics.py` | Quán tính I, mô-men động lượng L quanh trục dọc; độ cao chân; tìm pha bay |
+| `flight.py` | Lúc bay: đường θ = θ0 + L∫dt/I (L không đổi), dò lưới (θ0, L), cắt hai đầu pha bay |
+| `dp.py` | Quy hoạch động trên lưới (hướng, tốc độ): phạt mô-men τ, tốc độ ω, lệch silhouette, lệch info |
+| `fix_rotation.py` | Script sửa một track (ghép các phần trên), `--preset truot_bang` / `tap_van_dong` |
+| `measure.py` | Script chỉ đo (bước 2a cũ) |
+
+## Video tập vận động (2026-11-09 → 11-17)
+
+Dữ liệu mới (người lớn tuổi tập vận động, 25 fps) có 2 vấn đề khác trượt băng:
+
+- **A. Người đứng yên hoặc xoay ít mà model vẫn xoay.** Bộ sửa cho trượt băng không phạt xoay đều và chỉ cho xoay thêm 30°.
+  `--preset tap_van_dong` = `--no-flight --sigma-omega 60 --sigma-theta-front 40 --w-max 720 --a-max 7200 --max-extra-ice 90`:
+  phạt tốc độ xoay, lúc nhìn thẳng / quay lưng bám silhouette yếu hơn, giới hạn tốc độ hợp với người đi bộ, cho xoay
+  thêm tới 90° để bỏ hẳn cú giật của WHAM. Kết quả: video_8_seg_5 t0 tổng xoay 3801° → 250°, đổi chiều 37 → 1.
+- **B. Không biết nhìn camera hay quay lưng.** Có `<clip>_info.json` (hướng mặt từ RGB) thì `--info` thêm số hạng
+  `w · (min(|θ - θ_info|, 60°) / 30°)²` vào quy hoạch động (w = yaw_conf, = 0 khi nghi đổi trái / phải). Ngưỡng cắt
+  60° nên frame info sai chỉ tốn chi phí cố định. Kết quả video_2 cam1: trước / sau đúng 100%, lệch hướng tới info
+  31° → 13°; video_5 cam2 track 1: 33% → 100%, 87° → 8°. Không có info: chạy thêm `front_back/` (xem README ở đó).
+
+Chạy cả clip (mọi track, tự chọn có / không bước trước / sau): `run_clip.py` ở thư mục gốc.
+
+---
+
+# Phần dưới: ghi chép bước 2 trên clip trượt băng (2026-10-27)
+
+## Bước 2: sửa chuyển động xoay của WHAM bằng vật lý (inverse dynamics mức toàn thân)
 
 Trạng thái (2026-10-27): **2a và 2b đã chạy**. 2b sửa cả pha bay lẫn phần trên băng (2c).
 
 ## Vấn đề
 
-Silhouette của một người chỉ cho biết người đang ở **một trong hai** hướng: hướng của WHAM, hoặc hướng soi gương (quay ngược, trái ↔ phải). Xem `flips/README.md`.
+Silhouette của một người chỉ cho biết người đang ở **một trong hai** hướng: hướng của WHAM, hoặc hướng soi gương (quay ngược, trái ↔ phải). Xem `front_back/README.md`.
 
 Hai cách hiểu này **xoay ngược chiều nhau**. WHAM nhảy qua lại giữa chúng, nên trong video, đang xoay chiều này thì bỗng xoay ngược lại.
 
@@ -27,7 +56,7 @@ Bước 1 dùng độ mượt nên không bắt được lỗi này. Thứ còn 
 | `ω = L_v / I_v` | Tốc độ xoay của toàn thân | °/s |
 | `τ = dL_v/dt` | Mô-men ngoài mà băng phải tạo ra | N·m |
 
-## Pha bay (`rotation_physics.py: detect_flight`)
+## Pha bay (`rotation/physics.py: detect_flight`)
 
 1. **Đoạn lõi:** đoạn dài nhất mà độ cao khối tâm khớp parabol rơi tự do (gia tốc −g), sai số RMS < 2 cm. Trên băng thì sai 11–15 cm, nên tách rõ.
 2. **Nới hai đầu** khi cả hai điều sau còn đúng:
@@ -37,7 +66,7 @@ Bước 1 dùng độ mượt nên không bắt được lỗi này. Thứ còn 
 
 `--flight a-b` cho phép khai báo tay để bỏ qua phần tự suy.
 
-## 2a: báo cáo (`rotation_physics.py`), chỉ đo, không sửa
+## 2a: báo cáo (`rotation/measure.py`), chỉ đo, không sửa
 
 Output trong `output/<clip>/step2/`:
 - `physics.csv`: theo frame, gồm `bay`, độ cao chân / khối tâm, `I_v`, `L_v`, `ω`, ω riêng của khung chậu, `τ`, cảnh báo (`nguoc_chieu`, `qua_nhanh`);
@@ -49,7 +78,7 @@ Output trong `output/<clip>/step2/`:
 - `|ω|` lớn nhất 1876°/s, nằm trong ngưỡng 2000°/s. Vậy lỗi là ở **chiều** xoay, không phải độ lớn.
 - `I_v` lúc bay giảm từ 1.9 xuống ~0.7 kg·m² (người thu tay chân), hợp lý.
 
-## 2b: sửa xoay (`fix_rotation.py`): pha bay theo L không đổi, trên băng theo mô-men giới hạn
+## 2b: sửa xoay (`rotation/fix_rotation.py`): pha bay theo L không đổi, trên băng theo mô-men giới hạn
 
 **Ý tưởng.** Lúc bay L không đổi, nên hướng thân phải là
 
@@ -72,7 +101,7 @@ Cả đường chỉ còn **2 ẩn** (θ0, L). Nó luôn xoay một chiều, và
    - pha bay: `--max-extra` = 20°;
    - trên băng: `--max-extra-ice` = 30°.
 
-### 2c: phần trên băng (`fix_rotation.py: track_ice`)
+### 2c: phần trên băng (`rotation/dp.py: track_heading`)
 
 **Ý tưởng.**
 - Trên băng, lưỡi giày tạo được mô-men nên L **được phép đổi**. Nhưng mô-men đó có giới hạn, nên chiều xoay không thể đổi qua lại liên tục như WHAM.
@@ -105,7 +134,7 @@ chi phí = (τ / σ_τ)²  +  (min(lệch tới giả thuyết gần nhất, 60�
 | `wham_step2.pkl` | Format WHAM. `pose` đã sửa; `pose_world[:, :3] = R_wc · gốc camera`; `verts` dựng lại bằng SMPL (betas gốc từng frame) |
 | `rotation_fix.csv` | Theo frame: `bay`, `gia_thuyet`, `sua`, `goc_xoay_them_deg`, `lech_con_lai_deg` (lệch còn lại tới đường vật lý), hướng WHAM / vật lý / sau sửa, ω WHAM / sau sửa / vật lý, `L_v` WHAM / sau sửa |
 | `rotation_fix.png` | Hướng, tốc độ xoay và L, trước / sau |
-| `mesh_camera.mp4`, `mesh_global.mp4` | `flips/render_mesh.py`: trái WHAM, phải sau sửa. Frame bị sửa có mesh cam |
+| `mesh_camera.mp4`, `mesh_global.mp4` | `render/render_mesh.py`: trái WHAM, phải sau sửa. Frame bị sửa có mesh cam |
 
 **Kết quả Toeloop_9 cam 4:**
 - **Pha bay sau khi cắt:** frame 17–49 (RGB, chỉ để kiểm chứng: bay ~14–48).
@@ -139,15 +168,15 @@ chi phí = (τ / σ_τ)²  +  (min(lệch tới giả thuyết gần nhất, 60�
 PY=/home/Latte/miniconda3/envs/wham-refine/bin/python
 D=data/toeloop9_cam4
 O=output/toeloop9_cam4/step2
-$PY angles/rotation_physics.py --wham $D/wham_output.pkl --silhouette $D/input_silhouette.mp4 --calib $D/calib.txt --out $O
-$PY angles/fix_rotation.py     --wham $D/wham_output.pkl --silhouette $D/input_silhouette.mp4 --calib $D/calib.txt --out $O
+$PY rotation/measure.py       --wham $D/wham_output.pkl --silhouette $D/input_silhouette.mp4 --calib $D/calib.txt --out $O
+$PY rotation/fix_rotation.py --wham $D/wham_output.pkl --silhouette $D/input_silhouette.mp4 --calib $D/calib.txt --out $O
 for v in camera global; do
-  $PY flips/render_mesh.py --wham $D/wham_output.pkl --step1 $O --pkl-name wham_step2.pkl --csv-name rotation_fix.csv \
+  $PY render/render_mesh.py --wham $D/wham_output.pkl --fixed $O --pkl-name wham_step2.pkl --csv-name rotation_fix.csv \
       --name 'sau buoc 2' --mark-label 'DA SUA' --video $D/input_silhouette.mp4 --view $v --out $O/mesh_$v.mp4
 done
 ```
 
-Thời gian chạy: `rotation_physics.py` ~10 s, `fix_rotation.py` ~13 s, mỗi video ~35 s.
+Thời gian chạy: `measure.py` ~10 s, `fix_rotation.py` ~13 s, mỗi video ~35 s.
 
 ## Vấn đề còn lại / bước tiếp theo
 

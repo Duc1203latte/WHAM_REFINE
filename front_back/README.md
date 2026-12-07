@@ -1,4 +1,34 @@
-# Bước 1: phát hiện và sửa lật trước/sau trên nhánh camera của WHAM
+# Chọn nhìn camera / quay lưng (`front_back/`)
+
+| File | Nội dung |
+|---|---|
+| `votes.py` | Các dấu hiệu mỗi frame (hướng đi, bàn chân, info), chia đoạn tại frame nghiêng, gán hướng |
+| `front_back.py` | Script: mỗi đoạn chọn một hướng theo tổng phiếu, xuất `wham_step1.pkl`, `front_back.csv` |
+| `detect_flips.py` | Cách cũ (Viterbi theo độ mượt), giữ để tham khảo; ghi chép ở phần dưới |
+
+## Cách đang dùng (`front_back.py`, 2026-11-09)
+
+Silhouette cho 2 giả thuyết (WHAM / soi gương, `core/hypotheses.py`); hai giả thuyết trùng nhau khi người đứng
+nghiêng và ngược nhau khi nhìn thẳng / quay lưng. Người chỉ đổi từ nhìn thẳng sang quay lưng bằng cách xoay qua
+tư thế nghiêng, nên:
+1. cắt track thành đoạn tại các frame nghiêng (hướng mặt cách tư thế nghiêng < 30°);
+2. mỗi frame bỏ phiếu (+1 nhìn camera, -1 quay lưng):
+   - **hướng đi:** đi lại gần camera thì nhìn camera (sai khi đi lùi);
+   - **bàn chân:** nhìn camera thì mũi chân gần camera, phần chân dưới cổ chân trên ảnh dài hơn;
+   - **WHAM:** phiếu nhỏ (0.1) để đoạn không có dấu hiệu theo WHAM;
+   - **info.json** (nếu có): `yaw_conf · (±1)` theo `facing`;
+3. mỗi đoạn chọn một hướng theo tổng phiếu.
+
+Chạy SAU `rotation/fix_rotation.py` (hướng thân đã mượt nên ranh giới đoạn là lúc nghiêng thật).
+Kết quả: video_2 (không info) đúng trước / sau 100% so với RGB; video_5 (không info) chỉ 14% vì người đứng tại chỗ
+và phiếu bàn chân sai. Có info thì `fix_rotation --info` đã chọn đúng, chạy thêm bước này chỉ gây bước nhảy 40–50°
+ở ranh giới đoạn, nên `run_clip.py` chỉ chạy bước này khi không có info.
+
+---
+
+# Phần dưới: cách cũ (`detect_flips.py`), ghi chép 2026-10-27
+
+## Bước 1: phát hiện và sửa lật trước/sau trên nhánh camera của WHAM
 
 Trạng thái: **tạm dừng, chưa giải quyết xong** (2026-10-27).
 - Code đã có trong project; kết quả bên dưới chạy trên clip Toeloop_9 cam 4.
@@ -35,7 +65,7 @@ Camera của clip này đứng yên (theo SLAM, vị trí chỉ dao động ~5 c
 | 0 | `wham` | Giữ nguyên pose của WHAM |
 | 1 | `quay_nguoc` | Soi gương cơ thể qua mặt phẳng đi qua khung chậu, vuông góc với tia nhìn từ camera tới khung chậu |
 
-### Công thức của giả thuyết 1 (`core/pose_ops.py: turn_around`)
+### Công thức của giả thuyết 1 (`core/hypotheses.py: turn_around`)
 
 - Đặt `r` = vector đơn vị từ camera tới khung chậu, và `M = I − 2 r rᵀ`.
 - Hướng gốc mới: `R_gốc' = M · R_gốc · M_x`, với `M_x = diag(−1, 1, 1)`.
@@ -99,11 +129,11 @@ Video RGB **chỉ dùng để kiểm chứng**; thuật toán không đọc vide
 PY=/home/Latte/miniconda3/envs/wham-refine/bin/python
 D=data/toeloop9_cam4
 O=output/toeloop9_cam4/step1
-$PY flips/detect_flips.py --wham $D/wham_output.pkl --out $O
-$PY flips/check.py --wham $D/wham_output.pkl --step1 $O \
+$PY front_back/detect_flips.py --wham $D/wham_output.pkl --out $O
+$PY render/check.py --wham $D/wham_output.pkl --fixed $O \
     --video $D/rgb.mp4 --calib $D/calib.txt --out $O/check_rgb.mp4
-$PY flips/render_mesh.py --wham $D/wham_output.pkl --step1 $O --video $D/input_silhouette.mp4 --out $O/mesh_camera.mp4
-$PY flips/render_mesh.py --wham $D/wham_output.pkl --step1 $O --video $D/input_silhouette.mp4 --view global --out $O/mesh_global.mp4
+$PY render/render_mesh.py --wham $D/wham_output.pkl --fixed $O --pkl-name wham_step1.pkl --csv-name flips.csv --video $D/input_silhouette.mp4 --out $O/mesh_camera.mp4
+$PY render/render_mesh.py --wham $D/wham_output.pkl --fixed $O --pkl-name wham_step1.pkl --csv-name flips.csv --video $D/input_silhouette.mp4 --view global --out $O/mesh_global.mp4
 ```
 
 `detect_flips.py` chạy ~3 s, `check.py` ~20 s, mỗi lần `render_mesh.py` ~35 s.
